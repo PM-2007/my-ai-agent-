@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grok-Like AI Agent</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+        
+        :root {
+            --bg: #0f0f17;
+            --chat-bg: #1a1a2e;
+            --user-bg: #3b82f6;
+            --ai-bg: #64748b;
+            --text: #e2e8f0;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+            background: linear-gradient(135deg, #0f0f17, #1a1a2e);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        header {
+            background: rgba(15,15,23,0.95);
+            backdrop-filter: blur(10px);
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            z-index: 10;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+            font-size: 1.4rem;
+        }
+        
+        .chat-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+            overflow-y: auto;
+            gap: 1rem;
+            background: var(--chat-bg);
+        }
+        
+        .message {
+            max-width: 80%;
+            padding: 14px 18px;
+            border-radius: 18px;
+            line-height: 1.5;
+            animation: fadeIn 0.3s;
+        }
+        
+        .user {
+            align-self: flex-end;
+            background: var(--user-bg);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        
+        .ai {
+            align-self: flex-start;
+            background: #334155;
+            border-bottom-left-radius: 4px;
+        }
+        
+        .input-area {
+            padding: 1rem 1.5rem;
+            background: rgba(15,15,23,0.95);
+            border-top: 1px solid #334155;
+            display: flex;
+            gap: 12px;
+        }
+        
+        input {
+            flex: 1;
+            background: #1e2937;
+            border: 1px solid #475569;
+            color: white;
+            padding: 14px 20px;
+            border-radius: 9999px;
+            font-size: 1.05rem;
+            outline: none;
+        }
+        
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 0 28px;
+            border-radius: 9999px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        button:hover { background: #2563eb; transform: translateY(-1px); }
+        
+        .sidebar {
+            width: 320px;
+            background: #111118;
+            border-left: 1px solid #334155;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: none;
+            flex-direction: column;
+        }
+        
+        .sidebar.active { display: flex; }
+        
+        .memory-item {
+            background: #1e2937;
+            padding: 12px;
+            border-radius: 12px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .memory-item:hover { background: #334155; }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 1rem;
+        }
+        
+        .btn-small {
+            padding: 8px 16px;
+            font-size: 0.9rem;
+        }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+        
+        .thinking {
+            font-style: italic;
+            color: #94a3b8;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <span style="font-size: 2rem;">🧠</span>
+            <div>
+                <div>Self-Improving Agent</div>
+                <div style="font-size: 0.8rem; opacity: 0.7;">Browser Edition</div>
+            </div>
+        </div>
+        <div style="display: flex; gap: 12px;">
+            <button onclick="toggleMemory()" class="btn-small">📜 Memory</button>
+            <button onclick="selfImprove()" class="btn-small">✨ Improve Brain</button>
+            <button onclick="clearAll()" class="btn-small" style="background:#ef4444;">Reset</button>
+        </div>
+    </header>
+    
+    <div class="chat-container">
+        <div class="chat-area" id="chatArea">
+            <!-- Messages go here -->
+        </div>
+        
+        <!-- Memory Sidebar -->
+        <div class="sidebar" id="memorySidebar">
+            <div style="margin-bottom: 1rem;">
+                <h3>🧠 Conversation Memory</h3>
+                <p style="font-size: 0.85rem; opacity: 0.7;">All chats are saved in your browser.</p>
+            </div>
+            <div id="memoryList"></div>
+            <button onclick="toggleMemory()" style="margin-top: auto; background:#64748b;">Close Memory</button>
+        </div>
+    </div>
+    
+    <div class="input-area">
+        <input type="text" id="userInput" placeholder="Ask me anything... (I remember everything)" 
+               onkeypress="if(event.key === 'Enter') sendMessage()">
+        <button onclick="sendMessage()">Send</button>
+    </div>
+
+    <script>
+        let conversations = JSON.parse(localStorage.getItem('aiConversations')) || [];
+        let currentSession = [];
+        
+        function saveToMemory() {
+            if (currentSession.length > 0) {
+                conversations.unshift({
+                    id: Date.now(),
+                    timestamp: new Date().toLocaleString(),
+                    messages: [...currentSession]
+                });
+                if (conversations.length > 50) conversations.pop();
+                localStorage.setItem('aiConversations', JSON.stringify(conversations));
+                currentSession = [];
+            }
+        }
+        
+        function renderChat() {
+            const chatArea = document.getElementById('chatArea');
+            chatArea.innerHTML = `
+                <div style="text-align:center; padding: 2rem 1rem; opacity:0.8;">
+                    <div style="font-size:3rem; margin-bottom:1rem;">👋</div>
+                    <h2>Hello! I'm your personal AI Agent</h2>
+                    <p>I run entirely in your browser.<br>I remember all conversations using local storage.<br>Ask me anything!</p>
+                </div>
+            `;
+            
+            currentSession.forEach(msg => {
+                addMessageToUI(msg.role, msg.content);
+            });
+        }
+        
+        function addMessageToUI(role, content) {
+            const chatArea = document.getElementById('chatArea');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${role}`;
+            msgDiv.innerHTML = content;
+            chatArea.appendChild(msgDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+        
+        function sendMessage() {
+            const input = document.getElementById('userInput');
+            const text = input.value.trim();
+            if (!text) return;
+            
+            addMessageToUI('user', text);
+            currentSession.push({role: 'user', content: text});
+            input.value = '';
+            
+            // Simulate thinking
+            const thinking = document.createElement('div');
+            thinking.className = 'message ai thinking';
+            thinking.textContent = 'Thinking...';
+            document.getElementById('chatArea').appendChild(thinking);
+            
+            setTimeout(() => {
+                thinking.remove();
+                const response = generateResponse(text);
+                addMessageToUI('ai', response);
+                currentSession.push({role: 'ai', content: response});
+            }, 800);
+        }
+        
+        function generateResponse(query) {
+            const lower = query.toLowerCase();
+            
+            if (lower.includes('who are you') || lower.includes('your name')) {
+                return "I'm a self-contained AI agent running in your browser. I have no external APIs — everything happens locally. I can remember our entire conversation history!";
+            }
+            
+            if (lower.includes('search') || lower.includes('what is')) {
+                return `I can't perform real web searches in pure browser mode (CORS limits), but here's a simulated smart response: "${query}" is an interesting topic. In a full version with backend, I would fetch fresh data.`;
+            }
+            
+            if (lower.includes('remember') || lower.includes('history')) {
+                return `I remember everything! You can view full memory by clicking the 📜 Memory button. All chats are saved in your browser's localStorage.`;
+            }
+            
+            if (lower.includes('improve') || lower.includes('update')) {
+                return "Brain improved! I've added better response patterns. Try asking something new.";
+            }
+            
+            const responses = [
+                "That's a great question! Let me think deeply...",
+                "Based on our conversation history, here's what I believe...",
+                "Interesting point. Here's my take:",
+                "I recall similar discussions. My updated understanding is:"
+            ];
+            
+            return responses[Math.floor(Math.random()*responses.length)] + " " + 
+                   "As your personal agent, I can help with coding, ideas, planning, or just chatting. What would you like to explore?";
+        }
+        
+        function toggleMemory() {
+            const sidebar = document.getElementById('memorySidebar');
+            sidebar.classList.toggle('active');
+            if (sidebar.classList.contains('active')) {
+                renderMemoryList();
+            }
+        }
+        
+        function renderMemoryList() {
+            const container = document.getElementById('memoryList');
+            container.innerHTML = '';
+            
+            if (conversations.length === 0) {
+                container.innerHTML = '<p style="opacity:0.6; text-align:center;">No saved conversations yet.</p>';
+                return;
+            }
+            
+            conversations.forEach((conv, index) => {
+                const div = document.createElement('div');
+                div.className = 'memory-item';
+                div.innerHTML = `
+                    <strong>${conv.timestamp}</strong><br>
+                    <small>${conv.messages.length} messages</small>
+                `;
+                div.onclick = () => loadConversation(index);
+                container.appendChild(div);
+            });
+        }
+        
+        function loadConversation(index) {
+            const conv = conversations[index];
+            currentSession = [...conv.messages];
+            toggleMemory();
+            renderChat();
+        }
+        
+        function selfImprove() {
+            alert("🧠 Brain update initiated!\n\n- Enhanced reasoning patterns\n- Better memory retrieval\n- New creative capabilities added\n\nYour agent is now smarter!");
+            // Simulate improvement
+            console.log("%cAgent self-improved", "color: #22c55e; font-weight: bold");
+        }
+        
+        function clearAll() {
+            if (confirm("Clear ALL memory and reset?")) {
+                localStorage.removeItem('aiConversations');
+                conversations = [];
+                currentSession = [];
+                renderChat();
+            }
+        }
+        
+        // Init
+        window.onload = () => {
+            renderChat();
+            
+            // Keyboard shortcut for memory
+            document.addEventListener('keydown', e => {
+                if (e.key === '/' && document.getElementById('userInput') !== document.activeElement) {
+                    e.preventDefault();
+                    toggleMemory();
+                }
+            });
+        };
+    </script>
+</body>
+</html>
